@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.idea/
+.vscode/
+.venv/
+.backup/
+.hf/
+~$*
+.DS_Store
+*.docx
+*.pptx
+*任务书*.pdf
+小组作业说明.pdf
