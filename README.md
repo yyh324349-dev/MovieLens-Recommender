@@ -26,8 +26,8 @@ user.
 | **1D-CNN** | `src/models.py` | two Conv1d layers over the item-embedding sequence capture local interest patterns; global max-pooling |
 | **GRU** | `src/models.py` | recurrent encoding of the rating sequence models long-term interest evolution |
 | **SASRec-lite** | `src/models.py` | lightweight Transformer: causal self-attention over item + position embeddings (2 layers, 2 heads) |
-| **GRU + Genre** *(bonus: side information)* | `src/models.py` | item representation = CF embedding + learned projection of the genre multi-hot vector |
-| **GAN augmentation** *(bonus)* | `src/gan.py` | a profile GAN synthesises artificial user histories that augment MLP training; the effect on AUC / MAP@10 / NDCG@10 is measured |
+| **GRU + SideInfo** *(bonus: side information)* | `src/models.py` | item representation = CF embedding + zero-initialised projections of the genre multi-hot vector and four item rating-statistics features (mean, std, like ratio, log count) |
+| **GAN rating-sequence augmentation** *(bonus)* | `src/gan.py` | a profile GAN synthesises artificial user histories and assigns each generated item a rating in 0.5–5.0 sampled from its smoothed empirical rating distribution; the rated histories augment MLP training with rating-based sample weights |
 
 ## Project layout
 
@@ -77,6 +77,19 @@ insert `src/` into `sys.path` themselves, so no interpreter settings are needed.
 * **Evaluation protocol** — for each user the held-out test positives are
   ranked against every never-interacted movie; AUC is averaged over users, and
   MAP@10 / NDCG@10 are computed on the Top-10 cut of the same ranking.
+* **Side information (GRU+SideInfo)** — each item representation gets two extra
+  zero-initialised projections: the movie genre multi-hot vector, and four
+  rating statistics computed on the **training** interactions only (mean
+  rating, rating std, ratio of ratings >= 4, log1p count), each z-scored over
+  items. Items without training ratings use the global statistics.
+* **GAN rating-sequence augmentation** — the profile GAN (generator: noise ->
+  user interest vector -> dot with frozen GRU item embeddings; discriminator:
+  MLP on binary profiles) produces 400 synthetic users. Each synthetic user is
+  a top-k item history (k from the empirical length distribution) where every
+  item gets a rating in 0.5..5.0 sampled from that item's smoothed empirical
+  training rating distribution. The resulting 42,312 rated interactions are
+  added to MLP training as positives with weight rating / mean_train_rating
+  (mean train rating 3.50).
 
 ## Results
 
@@ -85,30 +98,31 @@ movies per user, averaged over 610 users; leave-last-3-out protocol):
 
 | Model | AUC | MAP@10 | NDCG@10 | Hit@10 | Median rank |
 |---|---|---|---|---|---|
-| MLP (NCF baseline) | 0.8558 | **0.0145** | **0.0264** | 0.0934 | 532 |
+| MLP (NCF baseline) | 0.8562 | 0.0120 | 0.0244 | **0.1000** | 542 |
 | 1D-CNN | 0.8303 | 0.0084 | 0.0170 | 0.0754 | 711 |
 | GRU | 0.8386 | 0.0110 | 0.0211 | 0.0820 | 610 |
 | SASRec-lite | 0.8477 | 0.0112 | 0.0234 | **0.1000** | 582 |
-| GRU + Genre *(bonus)* | **0.8697** | 0.0142 | 0.0262 | 0.0951 | **460** |
-| MLP + GAN augmentation *(bonus)* | 0.8659 | 0.0133 | 0.0247 | 0.0885 | 518 |
+| GRU + SideInfo *(bonus)* | **0.8760** | **0.0147** | **0.0265** | 0.0967 | **436** |
+| MLP + GAN augmentation *(bonus)* | 0.8635 | 0.0111 | 0.0214 | 0.0820 | 509 |
 
-Take-aways: with strong negative sampling the static MLP baseline is very
-competitive on head ranking (NDCG@10), while sequence / side-information models
-win on whole-list ranking quality (AUC, median rank) and hit rate; genre fusion
-is the most reliable improvement, and GAN augmentation gives a consistent AUC
-gain. See the notebook and `results/metrics.json` for details.
+Take-aways: the GRU with genre and rating-statistics side information
+(GRU+SideInfo) is the best overall model, leading AUC, MAP@10, NDCG@10 and
+median rank; the static MLP baseline still has the best Hit@10 (tied with
+SASRec-lite). GAN augmentation improves AUC (0.8562 -> 0.8635) and median rank
+(542 -> 509) but lowers Top-10 precision. See the notebook and
+`results/metrics.json` for details.
 
 ### Per-user Top-10 deliverable
 
 The assignment asks for a Top-10 list for **every** user, not only aggregate
 metrics, so `results/top10_all_users.csv` contains 610 users x 10 ranked,
 never-interacted movies each (columns `userId, rank, movieId, title, genres,
-score, model`). It is produced with the best model by NDCG@10 (the MLP
-baseline) and is written by `run_all.py` at the end of the pipeline through
+score, model`). It is produced with the best model by NDCG@10 (GRU+SideInfo)
+and is written by `run_all.py` at the end of the pipeline through
 `src/export_top10.py`.
 
-The same seed reproduces the reported metrics exactly (AUC 0.8558, MAP@10
-0.0145, NDCG@10 0.0264), so the CSV matches the numbers in the report.
+The same seed reproduces the reported metrics (GRU+SideInfo AUC 0.8760,
+MAP@10 0.0147, NDCG@10 0.0265), so the CSV matches the numbers in the report.
 
 
 ## Dataset citation

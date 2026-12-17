@@ -1,6 +1,6 @@
 # %% ------------------------------------------------------------------------
-"""Bonus experiment: a GAN that synthesises artificial user profiles for data
-augmentation.
+"""Bonus experiment: a GAN that synthesises artificial user rating sequences
+for data augmentation.
 
 Design
 ------
@@ -12,8 +12,13 @@ Design
   profiles live on the same manifold the models are learned on.
 * The Discriminator is an MLP judging real vs. generated profiles.
 * Synthetic users are formed from the top-k items of a generated profile
-  (k drawn from the empirical user-history-length distribution) and added to
-  the MLP training pairs; the effect on AUC / MAP@10 / NDCG@10 is measured.
+  (k drawn from the empirical user-history-length distribution).  Each
+  generated interaction is assigned a rating in 0.5..5.0 sampled from a
+  smoothed empirical rating distribution of that item (training data only),
+  so every synthetic user is a rated history ``(item, rating)*``.
+* The rated synthetic histories are added to the MLP training pairs and the
+  rating value is used as a sample weight (rating / mean train rating);
+  the effect on AUC / MAP@10 / NDCG@10 is measured.
 """
 import numpy as np
 import torch
@@ -112,12 +117,32 @@ def train_gan(data, device="cpu", epochs=GAN_EPOCHS, batch_size=128,
 
 
 # %% ------------------------------------------------------------------------
-def generate_synthetic(G, data, n_users=GAN_SYNTH_USERS, seed=0):
-    """Sample synthetic users; each becomes a positive pair list
-    [(synthetic_uid, item_id), ...] usable directly as `extra_pairs`."""
+def _rating_histograms(data):
+    """Per-item counts of the 10 rating values (0.5, 1.0, ..., 5.0) in train."""
+    values = np.arange(0.5, 5.01, 0.5).astype(np.float32)
+    hist = np.zeros((data.num_items, len(values)), dtype=np.float32)
+    for items, ratings in zip(data.train_seqs, data.train_ratings):
+        for i, r in zip(items, ratings):
+            hist[int(i), int(round((float(r) - 0.5) * 2))] += 1.0
+    return values, hist
+
+
+def generate_synthetic(G, data, n_users=GAN_SYNTH_USERS, seed=0, alpha=5.0):
+    """Sample synthetic users together with their ratings.
+
+    Returns a list of ``(synthetic_uid, item_id, rating)`` triples usable
+    directly as ``extra_pairs``.  The movie list comes from the GAN profile
+    (top-k items, k from the empirical user-length distribution); each movie
+    is then given a rating in {0.5, 1.0, ..., 5.0} sampled from that item's
+    empirical training rating distribution, smoothed with the global rating
+    prior (pseudo-count ``alpha``).
+    """
     rng = np.random.default_rng(seed)
+    values, hist = _rating_histograms(data)
+    global_hist = hist.sum(0)
+    prior = global_hist / global_hist.sum()
     lengths = [max(5, min(len(s), 300)) for s in data.train_seqs]
-    pairs, z_all = [], None
+    triples = []
     with torch.no_grad():
         z_all = torch.randn(n_users, GAN_NOISE_DIM)
         probs = G(z_all).cpu().numpy()                       # [n_users, num_items-1]
@@ -125,5 +150,9 @@ def generate_synthetic(G, data, n_users=GAN_SYNTH_USERS, seed=0):
         uid = data.num_users + j                             # fresh id space
         k = int(lengths[rng.integers(len(lengths))])
         top = np.argsort(-probs[j])[:k] + 1                  # back to item ids
-        pairs.extend((uid, int(i)) for i in top)
-    return pairs
+        for i in top:
+            p = hist[int(i)] + alpha * prior
+            p = p / p.sum()
+            rating = float(rng.choice(values, p=p))
+            triples.append((uid, int(i), rating))
+    return triples

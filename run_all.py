@@ -2,7 +2,7 @@
 """End-to-end experiment runner (PyCharm: right-click -> Run 'run_all').
 
 Pipeline: EDA -> temporal split -> train & evaluate
-MLP / 1D-CNN / GRU / SASRec-lite / GRU+Genre -> GAN augmentation bonus ->
+MLP / 1D-CNN / GRU / SASRec-lite / GRU+SideInfo -> GAN rating-sequence bonus ->
 save metrics (results/metrics.json) and figures (results/figs/).
 
 Set the environment variable QUICK=1 for a fast smoke-test (1 epoch each).
@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
+import numpy as np
 from config import (FIG_DIR, GAN_EPOCHS, GAN_SYNTH_USERS, NUM_EPOCHS_MLP,
                     NUM_EPOCHS_SEQ, RESULTS_DIR)
 import matplotlib.pyplot as plt
@@ -49,7 +50,8 @@ def run_experiments(device="cpu", log=print, quick=False):
         ("1D-CNN", lambda: CNNRecommender(data.num_items), "seq", {}),
         ("GRU", lambda: GRURecommender(data.num_items), "seq", {}),
         ("SASRec-lite", lambda: TransformerRecommender(data.num_items), "seq", {}),
-        ("GRU+Genre", lambda: GRUGenreRecommender(data.num_items, data.genre_matrix), "seq", {}),
+        ("GRU+SideInfo", lambda: GRUGenreRecommender(
+            data.num_items, data.genre_matrix, stats_matrix=data.rating_stats), "seq", {}),
     ]
     for name, ctor, kind, tkwargs in specs:
         log(f"[{name}]")
@@ -80,8 +82,10 @@ def run_experiments(device="cpu", log=print, quick=False):
     G = train_gan(data, device, epochs=30 if quick else GAN_EPOCHS,
                   item_emb_weight=trained["GRU"].item_emb.weight[1:], log=log)
     extra_pairs = generate_synthetic(G, data)
+    syn_r = np.array([r for _, _, r in extra_pairs], dtype=np.float32)
     log(f"  generated {GAN_SYNTH_USERS} synthetic users "
-        f"({len(extra_pairs)} extra interactions)")
+        f"({len(extra_pairs)} rated interactions, mean rating {syn_r.mean():.2f}, "
+        f"range {syn_r.min():.1f}-{syn_r.max():.1f})")
     set_seed()
     mlp_aug = MLPRecommender(data.num_users + GAN_SYNTH_USERS, data.num_items)
     t0 = time.time()
@@ -90,6 +94,12 @@ def run_experiments(device="cpu", log=print, quick=False):
     metrics = evaluate_model(mlp_aug, data, device=device)
     metrics.update({"train_time_s": round(time.time() - t0, 1), "eval_time_s": 0,
                     "loss_curve": hist if isinstance(hist, list) else hist["loss"]})
+    metrics["synthetic"] = {"users": GAN_SYNTH_USERS,
+                            "interactions": len(extra_pairs),
+                            "mean_rating": round(float(syn_r.mean()), 3),
+                            "min_rating": float(syn_r.min()),
+                            "max_rating": float(syn_r.max()),
+                            "rating_weight": "rating / mean_train_rating"}
     results["MLP+GAN"] = metrics
     trained["MLP+GAN"] = mlp_aug
     log(f"  -> AUC {metrics['AUC']:.4f} | MAP@10 {metrics['MAP@10']:.4f} "

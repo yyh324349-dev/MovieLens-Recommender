@@ -107,18 +107,29 @@ class GRURecommender(SeqRecommender):
 # %% ------------------------------------------------------------------------
 class GRUGenreRecommender(GRURecommender):
     """Side-information fusion (bonus): the representation of each item is
-    its CF embedding plus a learned projection of the genre multi-hot vector.
-    The projection starts at zero so training begins from the pure-CF model."""
+    its CF embedding plus a learned projection of the genre multi-hot vector
+    and a learned projection of the item's rating statistics (mean rating,
+    rating std, like ratio, log count).  Both projections start at zero so
+    training begins from the pure-CF model and smoothly absorbs side info."""
 
     def __init__(self, num_items: int, genre_matrix, emb_dim: int = EMB_DIM,
-                 num_layers: int = 1, dropout: float = DROPOUT):
+                 num_layers: int = 1, dropout: float = DROPOUT,
+                 stats_matrix=None):
         super().__init__(num_items, emb_dim, num_layers, dropout)
-        self.register_buffer("genres", torch.as_tensor(genre_matrix))
+        self.register_buffer("genres", torch.as_tensor(genre_matrix, dtype=torch.float32))
         self.genre_proj = nn.Linear(genre_matrix.shape[1], emb_dim, bias=False)
         nn.init.zeros_(self.genre_proj.weight)
+        self.stats_proj = None
+        if stats_matrix is not None:
+            self.register_buffer("rating_stats", torch.as_tensor(stats_matrix, dtype=torch.float32))
+            self.stats_proj = nn.Linear(stats_matrix.shape[1], emb_dim, bias=False)
+            nn.init.zeros_(self.stats_proj.weight)
 
     def fused_item_emb(self):
-        return self.item_emb.weight + self.genre_proj(self.genres)
+        e = self.item_emb.weight + self.genre_proj(self.genres)
+        if self.stats_proj is not None:
+            e = e + self.stats_proj(self.rating_stats)
+        return e
 
     def encode(self, seq, lengths):
         out, _ = self.gru(F.embedding(seq, self.fused_item_emb()))

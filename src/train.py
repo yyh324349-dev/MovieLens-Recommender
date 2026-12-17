@@ -6,6 +6,7 @@ import time
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from config import (BATCH_SIZE, LR, MAX_SEQ_LEN, NEG_PER_POS_MLP, NEG_PER_POS_SEQ,
@@ -24,18 +25,26 @@ def set_seed(seed=SEED):
 # %% ------------------------------------------------------------------------
 def train_mlp(model, data, device="cpu", epochs=NUM_EPOCHS_MLP, lr=LR,
               extra_pairs=None, clip=5.0, log=print):
-    """Point-wise training on (user, item) pairs with sampled negatives."""
+    """Point-wise training on (user, item) pairs with sampled negatives.
+
+    Each sample carries a weight.  Real positives and all negatives use
+    weight 1; a synthetic positive `(u, i, rating)` from the GAN is weighted
+    by rating / mean_train_rating, so generated rating values influence the
+    loss directly.
+    """
     ds = MLPPairDataset(data, NEG_PER_POS_MLP, extra_pairs=extra_pairs)
     loader = DataLoader(ds, batch_size=BATCH_SIZE, shuffle=True)
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=WEIGHT_DECAY)
-    crit = torch.nn.BCEWithLogitsLoss()
     model.to(device)
     losses = []
     for ep in range(1, epochs + 1):
         t0, running = time.time(), 0.0
-        for u, i, y in loader:
-            u, i, y = u.to(device), i.to(device), y.float().to(device)
-            loss = crit(model(u, i), y)
+        for u, i, y, w in loader:
+            u, i, y, w = (u.to(device), i.to(device), y.float().to(device),
+                          w.float().to(device))
+            per_sample = F.binary_cross_entropy_with_logits(
+                model(u, i), y, reduction="none")
+            loss = (per_sample * w).mean()
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)

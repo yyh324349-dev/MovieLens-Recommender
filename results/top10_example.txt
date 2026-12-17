@@ -1,15 +1,15 @@
-Best model by NDCG@10: MLP
+Best model by NDCG@10: GRU+SideInfo
 Top-10 recommendations for user index 0 (raw userId 1):
 
 User's last-5 history: Independence Day (a.k.a. ID4) (1996) | Pink Floyd: The Wall (1982) | Messenger: The Story of Joan of Arc, The (1999) | Canadian Bacon (1995) | McHale's Navy (1997)
 
- 1. Shawshank Redemption, The (1994)  (score 3.0792)
- 2. Aladdin (1992)  (score 2.6004)
- 3. Titanic (1997)  (score 2.5561)
- 4. Ace Ventura: Pet Detective (1994)  (score 2.5481)
- 5. Twelve Monkeys (a.k.a. 12 Monkeys) (1995)  (score 2.4851)
- 6. Godfather, The (1972)  (score 2.4616)
- 7. Lord of the Rings: The Fellowship of the Ring, The (2001)  (score 2.4214)
- 8. Monsters, Inc. (2001)  (score 2.3656)
- 9. Stand by Me (1986)  (score 2.3278)
-10. Speed (1994)  (score 2.3246)
+ 1. Jerry Maguire (1996)  (score 4.4360)
+ 2. Memento (2000)  (score 4.3122)
+ 3. Shawshank Redemption, The (1994)  (score 4.2540)
+ 4. Godfather, The (1972)  (score 4.1922)
+ 5. Die Hard: With a Vengeance (1995)  (score 4.1876)
+ 6. Good Will Hunting (1997)  (score 4.1855)
+ 7. Die Hard (1988)  (score 4.1064)
+ 8. One Flew Over the Cuckoo's Nest (1975)  (score 4.0987)
+ 9. Departed, The (2006)  (score 4.0168)
+10. Lord of the Rings: The Fellowship of the Ring, The (2001)  (score 4.0140)
