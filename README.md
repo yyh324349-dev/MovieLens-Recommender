@@ -44,7 +44,6 @@ user.
 │   ├── export_top10.py         # per-user Top-10 CSV export (deliverable)
 │   ├── gan.py                  # bonus: GAN data augmentation
 │   └── plots.py                # comparison figures
-├── tools/                      # build_report.py, build_notebook.py, export_top10.py, make_ppt.py
 ├── results/                    # metrics.json, figures, top-10 files (generated)
 ├── ratings.csv movies.csv tags.csv
 └── requirements.txt
@@ -105,12 +104,8 @@ The assignment asks for a Top-10 list for **every** user, not only aggregate
 metrics, so `results/top10_all_users.csv` contains 610 users x 10 ranked,
 never-interacted movies each (columns `userId, rank, movieId, title, genres,
 score, model`). It is produced with the best model by NDCG@10 (the MLP
-baseline) and is written by `run_all.py` at the end of the pipeline; regenerate
-it alone in ~2 minutes with
-
-```bash
-python tools/export_top10.py            # add --model gru-genre for the AUC winner
-```
+baseline) and is written by `run_all.py` at the end of the pipeline through
+`src/export_top10.py`.
 
 The same seed reproduces the reported metrics exactly (AUC 0.8558, MAP@10
 0.0145, NDCG@10 0.0264), so the CSV matches the numbers in the report.
