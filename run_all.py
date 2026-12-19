@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 import numpy as np
+import torch
 from config import (FIG_DIR, GAN_EPOCHS, GAN_SYNTH_USERS, NUM_EPOCHS_MLP,
                     NUM_EPOCHS_SEQ, RESULTS_DIR)
 import matplotlib.pyplot as plt
@@ -91,8 +92,12 @@ def run_experiments(device="cpu", log=print, quick=False):
     t0 = time.time()
     hist = train_mlp(mlp_aug, data, device, epochs=ep_mlp,
                      extra_pairs=extra_pairs, log=log)
+    train_s = time.time() - t0
+    t0 = time.time()
     metrics = evaluate_model(mlp_aug, data, device=device)
-    metrics.update({"train_time_s": round(time.time() - t0, 1), "eval_time_s": 0,
+    eval_s = time.time() - t0
+    metrics.update({"train_time_s": round(train_s, 1),
+                    "eval_time_s": round(eval_s, 1),
                     "loss_curve": hist if isinstance(hist, list) else hist["loss"]})
     metrics["synthetic"] = {"users": GAN_SYNTH_USERS,
                             "interactions": len(extra_pairs),
@@ -110,10 +115,15 @@ def run_experiments(device="cpu", log=print, quick=False):
 # %% ------------------------------------------------------------------------
 def main():
     quick = os.environ.get("QUICK", "") == "1"
+    device = os.environ.get("DEVICE", "cpu")
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        print(f"requested device {device!r} is unavailable, using 'cpu'")
+        device = "cpu"
     RESULTS_DIR.mkdir(exist_ok=True)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-    results, data, trained = run_experiments(device="cpu", quick=quick)
+    print(f"device: {device}")
+    results, data, trained = run_experiments(device=device, quick=quick)
 
     # persist metrics & curves
     serialisable = {k: {kk: vv for kk, vv in v.items()} for k, v in results.items()}

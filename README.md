@@ -123,6 +123,9 @@ and is written by `run_all.py` at the end of the pipeline through
 
 The same seed reproduces the reported metrics (GRU+SideInfo AUC 0.8760,
 MAP@10 0.0147, NDCG@10 0.0265), so the CSV matches the numbers in the report.
+The export module is used by `run_all.py`; it expects an in-memory trained
+model and does not load weights from disk. To regenerate the CSV from a clean
+checkout, run `python run_all.py`.
 
 
 ## Dataset citation

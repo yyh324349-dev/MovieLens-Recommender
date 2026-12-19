@@ -8,9 +8,13 @@ user", not only aggregate metrics, so this module writes one CSV that contains
     results/top10_all_users.csv
     columns: userId, rank, movieId, title, genres, score, model
 
-Regenerate it without retraining the whole suite:
+The module is called by ``run_all.py`` after a model has been trained. It does
+not contain model weights, so regenerating the CSV from a clean checkout
+requires running the pipeline first:
 
-    python tools/export_top10.py
+    python run_all.py
+
+For an already-trained model, call ``export_for_model`` directly.
 """
 import csv
 from pathlib import Path
@@ -48,3 +52,8 @@ def export_for_model(model, data, model_name, path, device="cpu", k=AT_K):
     """Rank every user with `model` and write the Top-k CSV."""
     ranked = rank_all_users(model, data, device=device, k=k)
     return write_top10_csv(data, ranked, path, model_name, k=k)
+
+
+if __name__ == "__main__":
+    print("Top-10 export requires a trained model. Run `python run_all.py` "
+          "or call export_for_model(...) from Python.")
